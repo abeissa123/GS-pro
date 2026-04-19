@@ -1,0 +1,215 @@
+import { useEffect, useState, useRef } from "react";
+import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
+import { Package, LayoutDashboard, Box, Search, Bell, AlertTriangle } from "lucide-react";
+import DashboardPage from "./pages/DashboardPage";
+import InventoryPage from "./pages/InventoryPage";
+import Warehouse3DPage from "./pages/Warehouse3DPage";
+import { cn } from "./lib/utils";
+import { fetchProducts } from "./lib/api";
+
+function Navigation() {
+  const location = useLocation();
+  const isActive = (path: string) => location.pathname === path;
+
+  return (
+    <>
+      <aside className="hidden md:flex flex-col w-64 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border-r border-gray-200/50 dark:border-zinc-800/50 h-screen fixed">
+        <div className="p-6">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+              <Box className="w-6 h-6" />
+            </div>
+            <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-500 to-purple-600">
+              Stock3D Pro
+            </h1>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-4 py-6 space-y-2">
+          <Link
+            to="/"
+            className={cn(
+              "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200",
+              isActive('/') 
+                ? 'bg-indigo-50/80 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 font-medium shadow-sm' 
+                : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-zinc-800/50'
+            )}
+          >
+            <LayoutDashboard className="w-5 h-5" />
+            <span>Dashboard</span>
+          </Link>
+          <Link
+            to="/inventory"
+            className={cn(
+              "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200",
+              isActive('/inventory') 
+                ? 'bg-indigo-50/80 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 font-medium shadow-sm' 
+                : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-zinc-800/50'
+            )}
+          >
+            <Package className="w-5 h-5" />
+            <span>Inventaire</span>
+          </Link>
+          <Link
+            to="/warehouse"
+            className={cn(
+              "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200",
+              isActive('/warehouse') 
+                ? 'bg-indigo-50/80 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 font-medium shadow-sm' 
+                : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-zinc-800/50'
+            )}
+          >
+            <Box className="w-5 h-5" />
+            <span>Entrepôt 3D</span>
+          </Link>
+        </nav>
+      </aside>
+
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border-t border-gray-200/50 dark:border-zinc-800/50 z-50 pb-safe">
+        <ul className="flex justify-around items-center p-3">
+          <li>
+            <Link to="/" className={cn("flex flex-col items-center gap-1 p-2 rounded-xl transition-colors", isActive('/') ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400')}>
+              <LayoutDashboard className="w-6 h-6" />
+              <span className="text-[10px] font-medium">Dashboard</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/inventory" className={cn("flex flex-col items-center gap-1 p-2 rounded-xl transition-colors", isActive('/inventory') ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400')}>
+              <Package className="w-6 h-6" />
+              <span className="text-[10px] font-medium">Inventaire</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/warehouse" className={cn("flex flex-col items-center gap-1 p-2 rounded-xl transition-colors", isActive('/warehouse') ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400')}>
+              <Box className="w-6 h-6" />
+              <span className="text-[10px] font-medium">3D View</span>
+            </Link>
+          </li>
+        </ul>
+      </nav>
+    </>
+  );
+}
+
+function Topbar() {
+  const [lowStockAlerts, setLowStockAlerts] = useState<any[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    // Check for low stock alerts periodically (every 10 seconds for demo)
+    const checkAlerts = async () => {
+      try {
+        const data = await fetchProducts();
+        if (Array.isArray(data)) {
+          const lowStock = data.filter((p: any) => p.quantity < 10);
+          setLowStockAlerts(lowStock);
+        }
+      } catch (err) {
+        // Silently catch fetch errors during background checks.
+        // These can occur due to server restarts or Hot Module Reloader returning HTML instead of JSON.
+      }
+    };
+    checkAlerts();
+    const interval = setInterval(checkAlerts, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-40 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border-b border-gray-200/50 dark:border-zinc-800/50 h-16 px-4 md:px-8 flex items-center justify-between">
+      <div className="md:invisible flex items-center gap-2">
+        <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+          <Box className="w-5 h-5 md:w-6 md:h-6" />
+        </div>
+      </div>
+      
+      <div className="flex-1 max-w-xl px-4 hidden md:block">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input 
+            type="text" 
+            placeholder="Rechercher un produit, une référence..." 
+            className="w-full bg-gray-100/50 dark:bg-zinc-800/50 border-none rounded-xl pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:bg-white dark:focus:bg-zinc-800 transition-all outline-none text-gray-900 dark:text-gray-100"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 relative">
+        <button 
+          onClick={() => setShowNotifications(!showNotifications)}
+          className="relative p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+        >
+          <Bell className="w-5 h-5" />
+          {lowStockAlerts.length > 0 && (
+            <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-rose-500 border-2 border-white dark:border-zinc-900"></span>
+          )}
+        </button>
+
+        {showNotifications && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)}></div>
+            <div className="absolute top-full right-16 md:right-12 mt-2 w-80 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 rounded-2xl shadow-xl z-50 overflow-hidden text-left">
+              <div className="bg-gray-50 dark:bg-zinc-800 border-b border-gray-100 dark:border-zinc-800 px-4 py-3 flex justify-between items-center">
+                <h4 className="font-bold text-gray-800 dark:text-gray-200">Alertes Stock</h4>
+                <span className="bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 py-0.5 px-2 rounded-full text-xs font-bold">
+                  {lowStockAlerts.length}
+                </span>
+              </div>
+              <div className="max-h-64 overflow-y-auto">
+                {lowStockAlerts.length === 0 ? (
+                  <div className="p-4 text-center text-sm text-gray-500">Aucune alerte à signaler.</div>
+                ) : (
+                  <ul className="divide-y divide-gray-100 dark:divide-zinc-800">
+                    {lowStockAlerts.map(alert => (
+                      <li key={alert.id} className="p-4 hover:bg-gray-50 dark:hover:bg-zinc-800/50 transition-colors">
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5 p-1.5 bg-rose-50 dark:bg-rose-500/10 text-rose-500 rounded-lg shrink-0">
+                            <AlertTriangle className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{alert.name}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Stock critique : {alert.quantity} unité(s) restante(s)</p>
+                            <button 
+                              onClick={() => { setShowNotifications(false); navigate('/inventory'); }}
+                              className="mt-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
+                            >
+                              Réapprovisionner
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white text-sm font-medium shadow-sm shadow-indigo-500/20 hidden md:flex">
+          JD
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-gray-900 dark:text-gray-100 font-sans selection:bg-indigo-500/30">
+        <Navigation />
+        <main className="md:pl-64 pb-20 md:pb-0 min-h-screen flex flex-col">
+          <Topbar />
+          <div className="flex-1 p-4 md:p-8 w-full max-w-7xl mx-auto overflow-x-hidden">
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/inventory" element={<InventoryPage />} />
+              <Route path="/warehouse" element={<Warehouse3DPage />} />
+            </Routes>
+          </div>
+        </main>
+      </div>
+    </BrowserRouter>
+  );
+}

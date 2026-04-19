@@ -1,0 +1,6 @@
+{
+  "name": "Stock3D Pro",
+  "description": "Système de gestion de stock moderne avec visualisation 3D et interface responsive.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}
