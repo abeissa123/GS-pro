@@ -16,7 +16,11 @@ export async function fetchStats() {
 }
 
 export async function fetchProducts() {
-  return safeFetch("/api/products");
+  const products = await safeFetch("/api/products");
+  return products.map((p: any) => ({
+    ...p,
+    batches: typeof p.batches === 'string' ? JSON.parse(p.batches) : (p.batches || [])
+  }));
 }
 
 export async function createProduct(data: any) {

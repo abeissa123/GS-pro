@@ -16,6 +16,7 @@ export default function DashboardPage() {
     setLoading(true);
     fetchStats()
       .then(setStats)
+      .catch((err) => console.warn("Stats fetch warning:", err))
       .finally(() => setLoading(false));
   };
 
@@ -29,7 +30,7 @@ export default function DashboardPage() {
       await deleteTransaction(transactionToDelete);
       loadStats(); // Reload to refresh list
     } catch (err) {
-      console.error(err);
+      console.warn("Delete transaction warning:", err);
       alert("Erreur lors de la suppression de la transaction.");
     } finally {
       setTransactionToDelete(null);

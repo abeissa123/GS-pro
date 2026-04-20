@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchProducts, createProduct, updateProduct, deleteProduct } from "../lib/api";
 import { formatCurrency, cn } from "../lib/utils";
-import { Plus, Edit2, Trash2, Box, ScanLine, Download, ChevronDown, FileText, FileSpreadsheet, PackageMinus, AlertTriangle } from "lucide-react";
+import { Plus, Edit2, Trash2, Box, ScanLine, Download, ChevronDown, FileText, FileSpreadsheet, PackageMinus, AlertTriangle, CalendarDays, KeyRound, PlusCircle, XCircle } from "lucide-react";
 import BarcodeScanner from "../components/BarcodeScanner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -27,11 +27,13 @@ export default function InventoryPage() {
   const [quantity, setQuantity] = useState(0);
   const [price, setPrice] = useState(0);
   const [category, setCategory] = useState("Général");
+  const [batches, setBatches] = useState<any[]>([]);
 
   const loadProducts = () => {
     setLoading(true);
     fetchProducts()
       .then(setProducts)
+      .catch((err) => console.warn("Fetch products warning:", err))
       .finally(() => setLoading(false));
   };
 
@@ -42,7 +44,7 @@ export default function InventoryPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const data = { name, quantity, price, category, barcode };
+      const data = { name, quantity, price, category, barcode, batches };
       if (editingId) {
         await updateProduct(editingId, data);
       } else {
@@ -52,7 +54,7 @@ export default function InventoryPage() {
       resetForm();
       loadProducts();
     } catch (e) {
-      console.error(e);
+      console.warn("Submit product warning:", e);
       alert("Erreur lors de l'enregistrement");
     }
   };
@@ -61,14 +63,43 @@ export default function InventoryPage() {
     e.preventDefault();
     if (!dispatchProduct) return;
     try {
+      let remainingToDispatch = dispatchQuantity;
+      let newBatches = [...(dispatchProduct.batches || [])];
+
+      if (newBatches.length > 0) {
+        // Sort batches by expiration date (FIFO)
+        newBatches.sort((a, b) => {
+          if (!a.expirationDate) return 1;
+          if (!b.expirationDate) return -1;
+          return new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime();
+        });
+
+        // Deduct from batches
+        for (let batch of newBatches) {
+          if (remainingToDispatch <= 0) break;
+          const deduct = Math.min(Number(batch.quantity) || 0, remainingToDispatch);
+          batch.quantity = (Number(batch.quantity) || 0) - deduct;
+          remainingToDispatch -= deduct;
+        }
+
+        // Clean up empty batches
+        newBatches = newBatches.filter(b => (Number(b.quantity) || 0) > 0);
+      }
+
       const newQuantity = Math.max(0, dispatchProduct.quantity - dispatchQuantity);
-      await updateProduct(dispatchProduct.id, { ...dispatchProduct, quantity: newQuantity });
+
+      await updateProduct(dispatchProduct.id, { 
+        ...dispatchProduct, 
+        quantity: newQuantity,
+        batches: newBatches 
+      });
+      
       setIsDispatchModalOpen(false);
       setDispatchProduct(null);
       setDispatchQuantity(1);
       loadProducts();
     } catch (e) {
-      console.error(e);
+      console.warn("Dispatch warning:", e);
       alert("Erreur lors de la sortie de stock");
     }
   };
@@ -86,6 +117,7 @@ export default function InventoryPage() {
     setQuantity(p.quantity);
     setPrice(p.price);
     setCategory(p.category);
+    setBatches(p.batches || []);
     setIsModalOpen(true);
   };
 
@@ -95,7 +127,7 @@ export default function InventoryPage() {
       await deleteProduct(productToDelete.id);
       loadProducts();
     } catch (e) {
-      console.error(e);
+      console.warn("Delete warning:", e);
     } finally {
       setProductToDelete(null);
     }
@@ -108,6 +140,7 @@ export default function InventoryPage() {
     setQuantity(0);
     setPrice(0);
     setCategory("Général");
+    setBatches([]);
   };
 
   const openNewForm = () => {
@@ -146,7 +179,7 @@ export default function InventoryPage() {
         }
         setName("");
       } catch (err) {
-        console.error(err);
+        console.warn("Scanner fetch warning:", err);
         setName("");
       }
     }
@@ -289,9 +322,33 @@ export default function InventoryPage() {
                       </td>
                       <td className="px-6 py-4">{formatCurrency(p.price)}</td>
                       <td className="px-6 py-4">
-                        <span className={cn('font-medium', p.quantity < 10 && 'text-rose-500')}>
-                          {p.quantity}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={cn('font-medium', p.quantity < 10 && 'text-rose-500')}>
+                            {p.quantity}
+                          </span>
+                          {p.batches && p.batches.length > 0 && (
+                            <span className="flex items-center gap-1 text-[10px] bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded-md font-semibold">
+                              <Box className="w-3 h-3" /> {p.batches.length} Lot(s)
+                            </span>
+                          )}
+                          {p.batches && p.batches.some((b: any) => {
+                            if (!b.expirationDate) return false;
+                            const days = (new Date(b.expirationDate).getTime() - new Date().getTime()) / (1000 * 3600 * 24);
+                            return days <= 30 && days >= 0;
+                          }) && (
+                            <span className="flex items-center gap-1 text-[10px] bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 px-1.5 py-0.5 rounded-md font-semibold" title="Date de péremption proche (< 30 jours)">
+                              <CalendarDays className="w-3 h-3" /> Exp. proche
+                            </span>
+                          )}
+                          {p.batches && p.batches.some((b: any) => {
+                            if (!b.expirationDate) return false;
+                            return new Date(b.expirationDate).getTime() < new Date().getTime();
+                          }) && (
+                            <span className="flex items-center gap-1 text-[10px] bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-400 px-1.5 py-0.5 rounded-md font-bold" title="Lot périmé">
+                              <AlertTriangle className="w-3 h-3" /> Périmé
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
@@ -392,10 +449,13 @@ export default function InventoryPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Quantité</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Quantité {batches.length > 0 ? '(Auto)' : ''}
+                  </label>
                   <input 
                     type="number" required min="0" value={quantity} onChange={e => setQuantity(Number(e.target.value))}
-                    className="w-full px-4 py-2 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                    disabled={batches.length > 0}
+                    className="w-full px-4 py-2 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none disabled:opacity-50"
                   />
                 </div>
                 <div>
@@ -405,6 +465,75 @@ export default function InventoryPage() {
                     className="w-full px-4 py-2 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                   />
                 </div>
+              </div>
+
+              {/* Batches / Lots Section */}
+              <div className="border-t border-gray-100 dark:border-zinc-800 pt-4 mt-2">
+                <div className="flex justify-between items-center mb-3">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300">Gestion des Lots (Péremption)</span>
+                  <button 
+                    type="button"
+                    onClick={() => setBatches([...batches, { id: Math.random().toString(), batchNumber: '', expirationDate: '', quantity: 1 }])}
+                    className="text-indigo-600 hover:text-indigo-700 flex items-center gap-1 text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 px-2 py-1 rounded-lg transition-colors"
+                  >
+                    <PlusCircle className="w-3 h-3" /> Ajouter un Lot
+                  </button>
+                </div>
+                
+                {batches.length > 0 ? (
+                  <div className="space-y-3">
+                    {batches.map((batch, index) => (
+                      <div key={batch.id || index} className="flex gap-2 items-start bg-gray-50 dark:bg-zinc-800 p-2 rounded-xl border border-gray-100 dark:border-zinc-700">
+                        <div className="flex-1 space-y-2">
+                          <input 
+                            type="text" placeholder="N° Lot" value={batch.batchNumber} 
+                            onChange={(e) => {
+                              const newBatches = [...batches];
+                              newBatches[index].batchNumber = e.target.value;
+                              setBatches(newBatches);
+                            }}
+                            className="w-full px-2 py-1.5 text-sm bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 rounded-md focus:ring-1 focus:ring-indigo-500 outline-none"
+                          />
+                          <div className="flex gap-2">
+                            <input 
+                              type="date" value={batch.expirationDate} 
+                              onChange={(e) => {
+                                const newBatches = [...batches];
+                                newBatches[index].expirationDate = e.target.value;
+                                setBatches(newBatches);
+                              }}
+                              className="w-full px-2 py-1.5 text-sm bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 rounded-md focus:ring-1 focus:ring-indigo-500 outline-none"
+                            />
+                            <input 
+                              type="number" placeholder="Qté" min="1" value={batch.quantity} 
+                              onChange={(e) => {
+                                const newBatches = [...batches];
+                                newBatches[index].quantity = Number(e.target.value);
+                                setBatches(newBatches);
+                                // Auto-update total quantity
+                                setQuantity(newBatches.reduce((acc, b) => acc + (Number(b.quantity) || 0), 0));
+                              }}
+                              className="w-20 px-2 py-1.5 text-sm bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 rounded-md focus:ring-1 focus:ring-indigo-500 outline-none"
+                            />
+                          </div>
+                        </div>
+                        <button 
+                          type="button" 
+                          onClick={() => {
+                            const newBatches = batches.filter((_, i) => i !== index);
+                            setBatches(newBatches);
+                            setQuantity(newBatches.reduce((acc, b) => acc + (Number(b.quantity) || 0), 0));
+                          }}
+                          className="p-1.5 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-500/20 rounded-md transition-colors"
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400 italic">Aucun lot défini. La quantité est globale.</p>
+                )}
               </div>
               
               <div className="pt-4 flex gap-3">

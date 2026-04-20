@@ -97,7 +97,7 @@ export default function Warehouse3DPage() {
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
 
   useEffect(() => {
-    fetchProducts().then(setProducts).catch(console.error);
+    fetchProducts().then(setProducts).catch((err) => console.warn("Warehouse fetch warning:", err));
   }, []);
 
   const handleUpdateQuantity = async (delta: number) => {
@@ -108,7 +108,7 @@ export default function Warehouse3DPage() {
       setProducts(prev => prev.map(p => p.id === selectedProduct.id ? { ...p, quantity: newQty } : p));
       setSelectedProduct({ ...selectedProduct, quantity: newQty });
     } catch (error) {
-      console.error(error);
+      console.warn("Update quantity warning:", error);
       alert("Erreur lors de la mise à jour");
     }
   };

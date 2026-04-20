@@ -43,6 +43,12 @@ async function startServer() {
   } catch (e) {
     // Ignore if column already exists
   }
+  
+  try {
+    db.prepare("ALTER TABLE products ADD COLUMN batches TEXT DEFAULT '[]';").run();
+  } catch (e) {
+    // Ignore if column already exists
+  }
 
   // --- API Routes ---
 
@@ -59,16 +65,17 @@ async function startServer() {
 
   // Create product
   app.post("/api/products", (req, res) => {
-    const { name, quantity, price, category, posX, posY, posZ, barcode } = req.body;
+    const { name, quantity, price, category, posX, posY, posZ, barcode, batches } = req.body;
     const id = Math.random().toString(36).substring(2, 10);
     const dateAdded = new Date().toISOString();
+    const batchesStr = batches ? JSON.stringify(batches) : '[]';
     
     try {
       const stmt = db.prepare(`
-        INSERT INTO products (id, name, quantity, price, category, date_added, posX, posY, posZ, barcode)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO products (id, name, quantity, price, category, date_added, posX, posY, posZ, barcode, batches)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      stmt.run(id, name, quantity || 0, price || 0, category || 'Général', dateAdded, posX || 0, posY || 0, posZ || 0, barcode || '');
+      stmt.run(id, name, quantity || 0, price || 0, category || 'Général', dateAdded, posX || 0, posY || 0, posZ || 0, barcode || '', batchesStr);
 
       // Log transaction
       if (quantity > 0) {
@@ -76,7 +83,7 @@ async function startServer() {
          db.prepare(`INSERT INTO transactions (id, product_id, type, quantity, date) VALUES (?, ?, 'in', ?, ?)`).run(tId, id, quantity, dateAdded);
       }
 
-      res.status(201).json({ id, name, quantity, price, category, date_added: dateAdded, posX, posY, posZ, barcode });
+      res.status(201).json({ id, name, quantity, price, category, date_added: dateAdded, posX, posY, posZ, barcode, batches: batchesStr });
     } catch (e: any) {
       res.status(500).json({ error: e.message });
     }
@@ -85,7 +92,8 @@ async function startServer() {
   // Update product (including position)
   app.put("/api/products/:id", (req, res) => {
     const { id } = req.params;
-    const { name, quantity, price, category, posX, posY, posZ, barcode } = req.body;
+    const { name, quantity, price, category, posX, posY, posZ, barcode, batches } = req.body;
+    const batchesStr = batches ? JSON.stringify(batches) : '[]';
     try {
       // Create diff for transaction log if quantity changed
       const currentStmt = db.prepare("SELECT quantity FROM products WHERE id = ?");
@@ -93,10 +101,10 @@ async function startServer() {
       
       const stmt = db.prepare(`
         UPDATE products 
-        SET name = ?, quantity = ?, price = ?, category = ?, posX = ?, posY = ?, posZ = ?, barcode = ?
+        SET name = ?, quantity = ?, price = ?, category = ?, posX = ?, posY = ?, posZ = ?, barcode = ?, batches = ?
         WHERE id = ?
       `);
-      const info = stmt.run(name, quantity, price, category, posX, posY, posZ, barcode || '', id);
+      const info = stmt.run(name, quantity, price, category, posX, posY, posZ, barcode || '', batchesStr, id);
       
       if (info.changes > 0) {
         if (current && current.quantity !== quantity) {

@@ -94,26 +94,63 @@ function Navigation() {
 function Topbar() {
   const [lowStockAlerts, setLowStockAlerts] = useState<any[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
+  const notifiedProductsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Check for low stock alerts periodically (every 10 seconds for demo)
+    // Check if browser supports notifications
+    if ('Notification' in window) {
+      setNotificationPermission(Notification.permission);
+    }
+
     const checkAlerts = async () => {
       try {
         const data = await fetchProducts();
         if (Array.isArray(data)) {
           const lowStock = data.filter((p: any) => p.quantity < 10);
           setLowStockAlerts(lowStock);
+
+          // Trigger native push notifications if enabled
+          if ('Notification' in window && Notification.permission === 'granted') {
+            const newAlerts = lowStock.filter(p => !notifiedProductsRef.current.has(p.id));
+            if (newAlerts.length > 0) {
+              newAlerts.forEach(p => {
+                new Notification("Rupture de stock imminente", {
+                  body: `Attention : Il ne reste que ${p.quantity} unité(s) de "${p.name}".`,
+                  icon: "/vite.svg", // Use your app's icon here
+                });
+                notifiedProductsRef.current.add(p.id);
+              });
+            }
+          }
         }
       } catch (err) {
         // Silently catch fetch errors during background checks.
-        // These can occur due to server restarts or Hot Module Reloader returning HTML instead of JSON.
       }
     };
     checkAlerts();
     const interval = setInterval(checkAlerts, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  const requestNotificationPermission = async () => {
+    if (!('Notification' in window)) {
+      alert("Ce navigateur ne supporte pas les notifications.");
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      setNotificationPermission(permission);
+      if (permission === 'granted') {
+        alert("Les notifications système sont activées !");
+      } else if (permission === 'denied') {
+        alert("Vous avez refusé les notifications dans votre navigateur.");
+      }
+    } catch (err) {
+      alert("Impossible de demander l'autorisation. Ouvrez l'application dans un nouvel onglet.");
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border-b border-gray-200/50 dark:border-zinc-800/50 h-16 px-4 md:px-8 flex items-center justify-between">
@@ -148,13 +185,14 @@ function Topbar() {
         {showNotifications && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)}></div>
-            <div className="absolute top-full right-16 md:right-12 mt-2 w-80 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 rounded-2xl shadow-xl z-50 overflow-hidden text-left">
-              <div className="bg-gray-50 dark:bg-zinc-800 border-b border-gray-100 dark:border-zinc-800 px-4 py-3 flex justify-between items-center">
+            <div className="absolute top-full right-16 md:right-12 mt-2 w-80 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 rounded-2xl shadow-xl z-50 overflow-hidden text-left flex flex-col">
+              <div className="bg-gray-50 dark:bg-zinc-800 border-b border-gray-100 dark:border-zinc-800 px-4 py-3 flex justify-between items-center shrink-0">
                 <h4 className="font-bold text-gray-800 dark:text-gray-200">Alertes Stock</h4>
                 <span className="bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 py-0.5 px-2 rounded-full text-xs font-bold">
                   {lowStockAlerts.length}
                 </span>
               </div>
+              
               <div className="max-h-64 overflow-y-auto">
                 {lowStockAlerts.length === 0 ? (
                   <div className="p-4 text-center text-sm text-gray-500">Aucune alerte à signaler.</div>
@@ -182,6 +220,17 @@ function Topbar() {
                   </ul>
                 )}
               </div>
+              
+              {notificationPermission !== 'granted' && 'Notification' in window && (
+                <div className="bg-gray-50 dark:bg-zinc-800/50 border-t border-gray-100 dark:border-zinc-800 p-3 shrink-0">
+                  <button 
+                    onClick={requestNotificationPermission}
+                    className="w-full text-xs font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 hover:bg-gray-50 dark:hover:bg-zinc-800 py-2 rounded-lg transition-colors shadow-sm"
+                  >
+                    Activer les notifications système
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}
