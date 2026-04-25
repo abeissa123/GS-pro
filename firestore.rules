@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['userId', 'name', 'quantity', 'price', 'category', 'dateAdded']) &&
+             data.userId == request.auth.uid &&
+             data.name is string && data.name.size() <= 200 && data.name.size() > 0 &&
+             data.quantity is number && data.quantity >= 0 &&
+             data.price is number && data.price >= 0 &&
+             data.category is string && data.category.size() <= 100 &&
+             data.dateAdded is string && data.dateAdded.size() <= 50 &&
+             (!('posX' in data) || data.posX is number) &&
+             (!('posY' in data) || data.posY is number) &&
+             (!('posZ' in data) || data.posZ is number) &&
+             (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 100)) &&
+             (!('batches' in data) || data.batches is list);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['userId', 'productId', 'type', 'quantity', 'date']) &&
+             data.userId == request.auth.uid &&
+             data.productId is string && data.productId.size() <= 128 &&
+             data.type is string && (data.type == 'in' || data.type == 'out') &&
+             data.quantity is number && data.quantity > 0 &&
+             data.date is string && data.date.size() <= 50;
+    }
+
+    match /products/{productId} {
+      allow read: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidId(productId) && isValidProduct(incoming());
+      allow update: if isAuthenticated() && existing().userId == request.auth.uid && isValidProduct(incoming()) && incoming().userId == existing().userId;
+      allow delete: if isAuthenticated() && existing().userId == request.auth.uid;
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow list: if isAuthenticated() && existing().userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidId(transactionId) && isValidTransaction(incoming());
+      allow delete: if isAuthenticated() && existing().userId == request.auth.uid;
+    }
+  }
+}

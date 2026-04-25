@@ -11,6 +11,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [transactionToDelete, setTransactionToDelete] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const loadStats = () => {
     setLoading(true);
@@ -25,15 +26,17 @@ export default function DashboardPage() {
   }, []);
 
   const confirmDeleteTransaction = async () => {
-    if (!transactionToDelete) return;
+    if (!transactionToDelete || isDeleting) return;
+    setIsDeleting(true);
     try {
       await deleteTransaction(transactionToDelete);
       loadStats(); // Reload to refresh list
+      setTransactionToDelete(null);
     } catch (err) {
       console.warn("Delete transaction warning:", err);
       alert("Erreur lors de la suppression de la transaction.");
     } finally {
-      setTransactionToDelete(null);
+      setIsDeleting(false);
     }
   };
 
@@ -203,15 +206,18 @@ export default function DashboardPage() {
             <div className="p-6 pt-0 flex gap-3">
               <button 
                 onClick={() => setTransactionToDelete(null)}
-                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium transition-colors"
+                disabled={isDeleting}
+                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium transition-colors disabled:opacity-50"
               >
                 Annuler
               </button>
               <button 
                 onClick={confirmDeleteTransaction}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-medium transition-colors shadow-sm"
+                disabled={isDeleting}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-medium transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                Supprimer
+                {isDeleting && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+                {isDeleting ? "Suppression..." : "Supprimer"}
               </button>
             </div>
           </div>

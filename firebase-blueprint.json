@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "An item in the inventory",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "quantity": { "type": "number" },
+        "price": { "type": "number" },
+        "category": { "type": "string" },
+        "dateAdded": { "type": "string" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "posZ": { "type": "number" },
+        "barcode": { "type": "string" },
+        "batches": { "type": "array" }
+      },
+      "required": ["userId", "name", "quantity", "price", "category", "dateAdded"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A record of incoming or outgoing stock",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "type": { "type": "string", "enum": ["in", "out"] },
+        "quantity": { "type": "number" },
+        "date": { "type": "string" }
+      },
+      "required": ["userId", "productId", "type", "quantity", "date"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Stores all inventory items. Tied to a specific user."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Logs all inventory transactions (sales, restocks)."
+    }
+  }
+}

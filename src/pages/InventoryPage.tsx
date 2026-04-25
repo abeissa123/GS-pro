@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchProducts, createProduct, updateProduct, deleteProduct } from "../lib/api";
 import { formatCurrency, cn } from "../lib/utils";
-import { Plus, Edit2, Trash2, Box, ScanLine, Download, ChevronDown, FileText, FileSpreadsheet, PackageMinus, AlertTriangle, CalendarDays, KeyRound, PlusCircle, XCircle } from "lucide-react";
+import { Plus, Edit2, Trash2, Box, ScanLine, Download, ChevronDown, FileText, FileSpreadsheet, PackageMinus, AlertTriangle, CalendarDays, KeyRound, PlusCircle, XCircle, Search } from "lucide-react";
 import BarcodeScanner from "../components/BarcodeScanner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -12,6 +12,7 @@ export default function InventoryPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   
   // Dispatch Modal state
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
@@ -20,6 +21,7 @@ export default function InventoryPage() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productToDelete, setProductToDelete] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   
   // Form state
   const [name, setName] = useState("");
@@ -122,14 +124,17 @@ export default function InventoryPage() {
   };
 
   const confirmDelete = async () => {
-    if (!productToDelete) return;
+    if (!productToDelete || isDeleting) return;
+    setIsDeleting(true);
     try {
       await deleteProduct(productToDelete.id);
       loadProducts();
+      setProductToDelete(null);
     } catch (e) {
       console.warn("Delete warning:", e);
+      alert("Erreur lors de la suppression du produit.");
     } finally {
-      setProductToDelete(null);
+      setIsDeleting(false);
     }
   };
 
@@ -163,20 +168,59 @@ export default function InventoryPage() {
       setIsModalOpen(true);
 
       try {
-        // Fetch from Open Food Facts API
-        const response = await fetch("https://world.openfoodfacts.org/api/v0/product/" + scannedText + ".json");
-        if (response.ok) {
-          const data = await response.json();
-          if (data && data.status === 1 && data.product && data.product.product_name) {
+        // 1. Fetch from Open Food Facts API (Alimentaire)
+        const foodRes = await fetch("https://world.openfoodfacts.org/api/v0/product/" + scannedText + ".json");
+        if (foodRes.ok) {
+          const data = await foodRes.json();
+          if (data?.status === 1 && data?.product?.product_name) {
             const brand = data.product.brands ? " - " + data.product.brands.split(',')[0] : "";
             setName(data.product.product_name + brand);
-            if (data.product.categories && category === "Général") {
-               const firstCategory = data.product.categories.split(',')[0].trim();
-               if (firstCategory) setCategory(firstCategory);
-            }
+            const firstCategory = (data.product.categories || "").split(',')[0].trim();
+            if (firstCategory) setCategory(firstCategory);
             return;
           }
         }
+
+        // 2. Fetch from Open Beauty Facts (Cosmétique)
+        const beautyRes = await fetch("https://world.openbeautyfacts.org/api/v0/product/" + scannedText + ".json");
+        if (beautyRes.ok) {
+          const data = await beautyRes.json();
+          if (data?.status === 1 && data?.product?.product_name) {
+            const brand = data.product.brands ? " - " + data.product.brands.split(',')[0] : "";
+            setName(data.product.product_name + brand);
+            const firstCategory = (data.product.categories || "").split(',')[0].trim();
+            if (firstCategory) setCategory(firstCategory);
+            return;
+          }
+        }
+
+        // 3. Fetch from Open Products Facts (Autres produits divers)
+        const prodRes = await fetch("https://world.openproductsfacts.org/api/v0/product/" + scannedText + ".json");
+        if (prodRes.ok) {
+          const data = await prodRes.json();
+          if (data?.status === 1 && data?.product?.product_name) {
+            const brand = data.product.brands ? " - " + data.product.brands.split(',')[0] : "";
+            setName(data.product.product_name + brand);
+            const firstCategory = (data.product.categories || "").split(',')[0].trim();
+            if (firstCategory) setCategory(firstCategory);
+            return;
+          }
+        }
+
+        // 4. Fetch from UPCItemDB (Produits commerciaux globaux)
+        const upcRes = await fetch("https://api.upcitemdb.com/prod/trial/lookup?upc=" + scannedText);
+        if (upcRes.ok) {
+          const data = await upcRes.json();
+          if (data?.code === 'OK' && data?.items && data.items.length > 0) {
+            const item = data.items[0];
+            setName(item.title);
+            const catInfo = item.category ? item.category.split('>').pop().trim() : "";
+            if (catInfo) setCategory(catInfo);
+            return;
+          }
+        }
+
+        // Si introuvable dans toutes les bases
         setName("");
       } catch (err) {
         console.warn("Scanner fetch warning:", err);
@@ -228,6 +272,11 @@ export default function InventoryPage() {
     doc.save("inventaire_stock3d.pdf");
     setIsExportMenuOpen(false);
   };
+
+  const filteredProducts = products.filter(p => {
+    const q = searchQuery.toLowerCase();
+    return p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q)) || p.category.toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6">
@@ -286,7 +335,27 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-sm border border-gray-100 dark:border-zinc-800 overflow-hidden">
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-sm border border-gray-100 dark:border-zinc-800 overflow-hidden mb-6">
+        <div className="p-4 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between">
+          <div className="relative w-full max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input 
+              type="text" 
+              placeholder="Rechercher par nom, code-barres ou catégorie..." 
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-12 py-2 bg-gray-50 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+            />
+            <button 
+              onClick={() => setIsScanning(true)} 
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg transition-colors"
+              title="Scanner un produit"
+            >
+              <ScanLine className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        
         {loading ? (
           <div className="p-12 text-center">Chargement...</div>
         ) : (
@@ -303,15 +372,15 @@ export default function InventoryPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
-                {products.length === 0 ? (
+                {filteredProducts.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
                       <Box className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                      <p>Aucun produit dans l'inventaire.</p>
+                      <p>{searchQuery ? "Aucun produit ne correspond à votre recherche." : "Aucun produit dans l'inventaire."}</p>
                     </td>
                   </tr>
                 ) : (
-                  products.map((p) => (
+                  filteredProducts.map((p) => (
                     <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-zinc-800/50 transition-colors group">
                       <td className="px-6 py-4 font-medium">{p.name}</td>
                       <td className="px-6 py-4 text-gray-500 dark:text-gray-400 text-sm">{p.barcode || '—'}</td>
@@ -571,15 +640,18 @@ export default function InventoryPage() {
             <div className="p-6 pt-0 flex gap-3">
               <button 
                 onClick={() => setProductToDelete(null)}
-                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium transition-colors"
+                disabled={isDeleting}
+                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium transition-colors disabled:opacity-50"
               >
                 Annuler
               </button>
               <button 
                 onClick={confirmDelete}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-medium transition-colors shadow-sm"
+                disabled={isDeleting}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-medium transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                Supprimer
+                {isDeleting && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+                {isDeleting ? "Suppression..." : "Supprimer"}
               </button>
             </div>
           </div>
