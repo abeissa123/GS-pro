@@ -128,6 +128,12 @@ function Topbar() {
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
   const notifiedProductsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
+  const user = auth.currentUser;
+
+  const getInitials = (name: string | null) => {
+    if (!name) return "U";
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
+  };
 
   useEffect(() => {
     // Check if browser supports notifications
@@ -266,8 +272,14 @@ function Topbar() {
           </>
         )}
 
-        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white text-sm font-medium shadow-sm shadow-indigo-500/20 hidden md:flex">
-          JD
+        <div className="flex items-center gap-3 hidden md:flex">
+          <div className="text-right">
+            <p className="text-xs font-bold text-gray-900 dark:text-gray-100">{user?.displayName || "Utilisateur"}</p>
+            <p className="text-[10px] text-gray-500 dark:text-gray-400">{user?.email}</p>
+          </div>
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white text-sm font-medium shadow-sm shadow-indigo-500/20">
+            {getInitials(user?.displayName || user?.email || null)}
+          </div>
         </div>
       </div>
     </header>
@@ -277,6 +289,8 @@ function Topbar() {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -295,9 +309,6 @@ export default function App() {
   }
 
   if (!user) {
-    const [loginError, setLoginError] = useState<string | null>(null);
-    const [isSigningIn, setIsSigningIn] = useState(false);
-
     const handleLogin = async () => {
       if (isSigningIn) return;
       setIsSigningIn(true);
